@@ -36,35 +36,35 @@ const WINDOW_SLOTS = 1500; // tape lookback, roughly five minutes of slots
 const RECENT_SLOTS = 300; // "still flowing" sub-window, roughly one minute
 const MIN_AGE_SLOTS = 1000; // ignore the first minutes: bundled launches dump there
 const MIN_REAL_SOL = 3; // real reserve floor: below this the 1% cap makes buys dust
-const MAX_REAL_SOL = 60; // near completion the remaining upside no longer pays the fees
+const MAX_REAL_SOL = 70; // near completion the remaining upside no longer pays the fees
 const MIN_NET_SOL = 1.0; // net inflow over the window for a full-size entry
-const RELAXED_NET_SOL = 0.5; // net inflow when behind the round-trip pace
+const RELAXED_NET_SOL = 0.4; // net inflow when behind the round-trip pace
 const MIN_BUYS = 8;
 const MIN_BUYERS = 5;
 const MIN_PRICE_UP = 0.1; // price must be up at least 10% over the window
-const MAX_PRICE_UP = 0.8; // ...but not already vertical inside one window
+const MAX_PRICE_UP = 0.5; // ...but not already vertical inside one window
 const NEAR_HIGH = 0.95; // price at least 95% of the window high
-const MAX_BUYER_SHARE = 0.5; // no single wallet over half the window's buy SOL
-const MAX_SELL_RATIO = 0.4; // sell SOL at most 40% of buy SOL in the window
+const MAX_BUYER_SHARE = 0.4; // no single wallet over half the window's buy SOL
+const MAX_SELL_RATIO = 0.3; // sell SOL at most 40% of buy SOL in the window
 const FIRST_BUY_SOL = 0.05;
 const ADD_BUY_SOL = 0.05;
 const PROBE_BUY_SOL = 0.03;
-const MAX_STAKE_SOL = 0.3; // total cost cap per coin, pyramiding included
+const MAX_STAKE_SOL = 0.2; // total cost cap per coin, pyramiding included
 const MIN_BUY_SOL = 0.015; // below this, fees eat the trade; also clears the 0.01 guardrail
-const ADD_GAP_SLOTS = 50; // spacing between pyramid steps
-const STOP_LOSS = 0.15; // sell whole position at -15% against cost
-const TRAIL_ARM = 0.25; // trailing stop arms after +25%
-const TRAIL_DROP = 0.12; // ...and exits on a 12% fall from the peak price
-const STAGNANT_SLOTS = 6000; // held this long with under +5% to show: leave
-const STAGNANT_GAIN = 0.05;
-const MAX_HOLD_SLOTS = 15000; // hard time limit, roughly fifty minutes
+const ADD_GAP_SLOTS = 150; // spacing between pyramid steps
+const STOP_LOSS = 0.08; // sell whole position at -8% against cost
+const TRAIL_ARM = 0.15; // trailing stop arms after a solid run
+const TRAIL_DROP = 0.08; // ...and exits on a 10% fall from the peak price
+const STAGNANT_SLOTS = 3000; // held this long with under +5% to show: leave
+const STAGNANT_GAIN = 0.03;
+const MAX_HOLD_SLOTS = 8000; // hard time limit, roughly fifty minutes
 const COOLDOWN_SLOTS = 3000; // after an exit, leave the coin alone a while
 const MAX_ENTRIES_PER_COIN = 2;
 const BUY_SLIPPAGE_BPS = 1000;
 const SELL_SLIPPAGE_BPS = 10_000; // an exit that must happen should not be refused
-const PACE_CHECK_SLOTS = 30_000; // from here on, check the 20-coin pace
-const PACE_TARGET = 12; // round trips (done + open) wanted by then
-const EQUITY_FLOOR = 0.75; // stop opening new coins if equity falls to 75% of capital
+const PACE_CHECK_SLOTS = 12_000; // from here on, check the 20-coin pace
+const TAKE_PROFIT = 0.2; // lock in a solid scalp rather than give it back
+const ADD_MIN_GAIN = 0.1; // pyramid only into a position already up 10%
 
 interface TapeTrade {
   slot: number;
@@ -269,7 +269,11 @@ function onBatch(state: BotState, batch: Batch): OrderInput[] {
       gain >= 0 &&
       price <= trade.peakPrice * (1 - TRAIL_DROP) &&
       trade.peakPrice / trade.lastBuyPrice - 1 >= TRAIL_ARM;
+    const flowStats = windowStats(watchFor(mint), now, price);
+    const flowReversed = flowStats !== null && flowStats.recentNetSol < -0.75 && gain < 0.05;
     const shouldSell =
+      gain >= TAKE_PROFIT ||
+      flowReversed ||
       gain <= -STOP_LOSS ||
       trailHit ||
       heldSlots >= MAX_HOLD_SLOTS ||
@@ -299,7 +303,13 @@ function onBatch(state: BotState, batch: Batch): OrderInput[] {
     const spentSol = Number(holding.cost_lamports) / 1e9;
     if (spentSol >= MAX_STAKE_SOL - 0.01) continue;
     const price = priceOf(curve.virtual_quote_reserves, curve.virtual_token_reserves);
-    if (price < trade.lastBuyPrice * 0.98) continue;
+    const valueNow =
+      curve.virtual_token_reserves === 0n
+        ? 0n
+        : (holding.token_amount * curve.virtual_quote_reserves) / curve.virtual_token_reserves;
+    if (holding.cost_lamports === 0n) continue;
+    if (Number(valueNow) / Number(holding.cost_lamports) - 1 < ADD_MIN_GAIN) continue;
+    if (price < trade.lastBuyPrice) continue;
     const w = watchFor(mint);
     const stats = windowStats(w, now, price);
     if (stats === null || stats.recentNetSol <= 0) continue;
@@ -319,7 +329,7 @@ function onBatch(state: BotState, batch: Batch): OrderInput[] {
   // ---- new entries -------------------------------------------------------------------------
   const elapsed = now - firstSlot;
   const paceCount = roundTripped.size + open.size;
-  const relaxed = elapsed >= PACE_CHECK_SLOTS && paceCount < PACE_TARGET;
+  const relaxed = elapsed >= PACE_CHECK_SLOTS && paceCount * 4000 < elapsed;
   const equityOk = startCapital === 0n || equityLamports(state) * 4n >= startCapital * 3n;
   let slotsFree = caps.max_open_positions - state.committedPositionCount();
   // Sells sent above free their slot only once filled, so they do not count here.
