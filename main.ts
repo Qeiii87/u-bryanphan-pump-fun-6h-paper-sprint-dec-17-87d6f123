@@ -14,8 +14,8 @@
 // cap, so false starts cost little and genuine runners end up with real size. Every buy also
 // respects the harness cap of 1% of the coin's real SOL reserve per reply.
 //
-// Exits are mechanical: a stop loss against cost, a trailing stop once the position has run
-// (so a runner is not sold at an arbitrary take-profit), a stagnation exit, and a hard time
+// Exits are mechanical and quick: an 8% stop loss against cost, a 20% take-profit scalp, a
+// trailing stop once the position has run, a flow-reversal exit, a stagnation exit, and a hard time
 // limit. Selling is always the whole position; partial exits would pay extra transaction fees
 // and leave dust that the end-of-window flatten has to clean up.
 //
@@ -44,8 +44,8 @@ const MIN_BUYERS = 5;
 const MIN_PRICE_UP = 0.1; // price must be up at least 10% over the window
 const MAX_PRICE_UP = 0.5; // ...but not already vertical inside one window
 const NEAR_HIGH = 0.95; // price at least 95% of the window high
-const MAX_BUYER_SHARE = 0.4; // no single wallet over half the window's buy SOL
-const MAX_SELL_RATIO = 0.3; // sell SOL at most 40% of buy SOL in the window
+const MAX_BUYER_SHARE = 0.4; // no single wallet over 40% of the window's buy SOL
+const MAX_SELL_RATIO = 0.3; // sell SOL at most 30% of buy SOL in the window
 const FIRST_BUY_SOL = 0.05;
 const ADD_BUY_SOL = 0.05;
 const PROBE_BUY_SOL = 0.03;
@@ -54,8 +54,8 @@ const MIN_BUY_SOL = 0.015; // below this, fees eat the trade; also clears the 0.
 const ADD_GAP_SLOTS = 150; // spacing between pyramid steps
 const STOP_LOSS = 0.08; // sell whole position at -8% against cost
 const TRAIL_ARM = 0.15; // trailing stop arms after a solid run
-const TRAIL_DROP = 0.08; // ...and exits on a 10% fall from the peak price
-const STAGNANT_SLOTS = 3000; // held this long with under +5% to show: leave
+const TRAIL_DROP = 0.08; // ...and exits on an 8% fall from the peak price
+const STAGNANT_SLOTS = 3000; // held this long with under +3% to show: leave
 const STAGNANT_GAIN = 0.03;
 const MAX_HOLD_SLOTS = 8000; // hard time limit, roughly fifty minutes
 const COOLDOWN_SLOTS = 3000; // after an exit, leave the coin alone a while
